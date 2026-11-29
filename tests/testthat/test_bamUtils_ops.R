@@ -34,6 +34,11 @@ test_that('read.bam', {
     expect_equal(ncol(tmp), 16) ## data.table == NULL, should have ncol == 16
     expect_equal(nrow(tmp), 9998)
     expect_true(inherits(tmp, 'data.table'))
+
+    ## reads without a coordinate (here an unmapped read with POS = '*') cannot be
+    ## retrieved by an index ('which') based scan, so 'all = TRUE' has to read the
+    ## BAM sequentially and still return them (see issue #12)
+    expect_true('C1Y1JACXX130321:7:2305:13445:85415' %in% tmp$qname)
     
     tmp = read.bam(small_MD_bam, all=TRUE)
     expect_equal(length(tmp), 19089)
