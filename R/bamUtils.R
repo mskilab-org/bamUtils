@@ -88,9 +88,18 @@ read.bam = function(bam, intervals = NULL, gr = intervals, all = FALSE,
     {
         if (all){
             intervals = si2gr(seqinfo(bam))
+            ## an index based ('which') scan can only return reads the index can
+            ## place, ie it silently drops reads with no coordinate (eg unmapped
+            ## reads with POS = '*', see issue #12).  So when the whole BAM is
+            ## requested we read it sequentially instead.  An index is still
+            ## required for 'all = TRUE', as it always has been.
+            bai.exists = Rsamtools::index(bam)
+            skip.which = length(bai.exists)>0 && !anyNA(bai.exists)
         } else{
             stop('Error: Must provide non empty interval list')
         }
+    } else{
+        skip.which = FALSE
     }
 
     if (class(intervals) == 'character'){
@@ -129,7 +138,12 @@ read.bam = function(bam, intervals = NULL, gr = intervals, all = FALSE,
 
     tag = unique(c('MD', 'MQ', tag))
 
-    param = ScanBamParam(which = gr.fix(intervals, bam, drop = TRUE), what = what, flag = flag, tag = tag, tagFilter=tagFilter)
+    ## whole BAM reads are scanned without a region filter (see 'skip.which' above)
+    if (skip.which){
+        param = ScanBamParam(what = what, flag = flag, tag = tag, tagFilter=tagFilter)
+    } else{
+        param = ScanBamParam(which = gr.fix(intervals, bam, drop = TRUE), what = what, flag = flag, tag = tag, tagFilter=tagFilter)
+    }
 
     if (verbose){
         cat('Reading bam file\n')
