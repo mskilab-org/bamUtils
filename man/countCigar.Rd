@@ -10,9 +10,13 @@ countCigar(cigar)
 \item{cigar}{character vector of cigar strings}
 }
 \value{
-matrix of dimensions (4-column, length(cigar)) with the total counts for each type
+matrix of dimensions (5-column, length(cigar)) with the total counts for each type
 }
 \description{
-Counts the total number of bases, per cigar, that fall into D, I, M, S categories.
+Counts the total number of bases, per cigar, that fall into D, I, M, S, N categories.
 countCigar makes no distinction between, for instance 1S2M2S, 2S2M1S, or 3S2M
+
+Sequence match (=) and mismatch (X) ops consume the reference exactly like M, and are
+counted in the M column, so that cigars written with = / X (eg minimap2 --eqx, or BAMs
+converted from CRAM) give the same reference span as the equivalent M-only cigar
 }

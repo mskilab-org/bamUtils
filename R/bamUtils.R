@@ -1373,11 +1373,15 @@ bamtag = function(reads, secondary = FALSE, gr.string = FALSE)
 #' @title Count bases in cigar string
 #' @description
 #'
-#' Counts the total number of bases, per cigar, that fall into D, I, M, S categories.
+#' Counts the total number of bases, per cigar, that fall into D, I, M, S, N categories.
 #' countCigar makes no distinction between, for instance 1S2M2S, 2S2M1S, or 3S2M
 #'
+#' Sequence match (=) and mismatch (X) ops consume the reference exactly like M, and are
+#' counted in the M column, so that cigars written with = / X (eg minimap2 --eqx, or BAMs
+#' converted from CRAM) give the same reference span as the equivalent M-only cigar
+#'
 #' @param cigar character vector of cigar strings
-#' @return matrix of dimensions (4-column, length(cigar)) with the total counts for each type
+#' @return matrix of dimensions (5-column, length(cigar)) with the total counts for each type
 #' @export
 countCigar = function(cigar){ 
   ## cigar.vals = unlist(strsplit(cigar, "\\d+"))
@@ -1409,7 +1413,10 @@ countCigar = function(cigar){
 
   smr.d = dt["D",][, sum(lens), by=group]
   smr.i = dt["I",][, sum(lens), by=group]
-  smr.m = dt["M",][, sum(lens), by=group]
+  ## '=' and 'X' consume the reference like M, and aligners that emit them leave M at 0 for
+  ## those reads, so they count towards M: read.bam() derives each read's end coordinate from
+  ## the M + D + N sum, which otherwise collapses onto the read start
+  smr.m = dt[val %in% c("M", "=", "X"),][, sum(lens), by=group]
   smr.s = dt["S",][, sum(lens), by=group]
   smr.n = dt["N",][, sum(lens), by=group]
 
