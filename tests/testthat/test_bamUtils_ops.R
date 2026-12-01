@@ -415,11 +415,40 @@ test_that('bamtag', {
 })
 
 test_that('countCigar', {
-  ## cigar = c('43S58M', '66S35M', '31S70M', NA, '58S43M', '24M1D30M47S', '46M55S', '101M', '51S50M', '28M1I28M44S', '27S69M1D5M')
-  ## res = countCigar(cigar)
-  ## expect_equal(as.vector(res), c(0, 0, 0, NA, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, NA, 0, 0, 0, 0, 0, 1, 0, 58, 35, 70, NA, 43, 54, 46, 101, 50, 56, 74, 43, 66, 31, NA, 58, 47, 55, 0, 51, 44, 27, 0, 0, 0, NA, 0, 0, 0, 0, 0, 0, 0))
-  ## expect_equal(dim(res), c(11, 5))
-  ## expect_equal(colnames(res), c('D', 'I', 'M', 'S', 'N')) 
+  ## '=' (sequence match) and 'X' (mismatch) consume the reference exactly like M, and aligners that
+  ## emit them (minimap2 --eqx, BAMs converted from CRAM) leave M at 0, so they are counted as M:
+  ## a cigar spelled with = / X must give the same reference span as the equivalent M-only cigar
+  cig = c('100M', '50=50X', '10S80=10S', '24M1D30M47S', '5S10=1X10=5S', '2H98=', NA)
+  res = countCigar(cig)
+  expect_equal(dim(res), c(length(cig), 5))
+  expect_equal(colnames(res), c('D', 'I', 'M', 'S', 'N'))
+  expect_equal(unname(res[, 'M']), c(100, 100, 80, 54, 21, 98, NA))
+  expect_equal(unname(res[, 'D']), c(0, 0, 0, 1, 0, 0, NA))
+  expect_equal(unname(res[, 'S']), c(0, 0, 20, 47, 10, 0, NA))
+  ## reference span used by read.bam (pos + M + D + N - 1) is the same for both spellings
+  span = rowSums(res[, c('M', 'D', 'N'), drop = FALSE])
+  expect_equal(unname(span[1]), unname(span[2]))
+})
+
+test_that('read.bam end coordinate for =/X cigars', {
+  ## a 100 bp read written as 50=50X at POS 1001 spans 1001-1100, like the equivalent 100M read
+  sam = tempfile(fileext = '.sam')
+  seq100 = paste(rep('A', 100), collapse = '')
+  qual100 = paste(rep('I', 100), collapse = '')
+  writeLines(c('@HD\tVN:1.6\tSO:coordinate',
+               '@SQ\tSN:1\tLN:249250621',
+               paste('r1', 0, 1, 1001, 60, '50=50X', '*', 0, 0, seq100, qual100, sep = '\t'),
+               paste('r2', 0, 1, 2001, 60, '100M', '*', 0, 0, seq100, qual100, sep = '\t')), sam)
+  bam = tryCatch(Rsamtools::asBam(sam, destination = file.path(tempdir(), 'bamUtils_countCigar_eqx'),
+                                  indexDestination = TRUE, overwrite = TRUE),
+                 error = function(e) NULL)
+  skip_if(is.null(bam), 'cannot write a BAM here (Rsamtools::asBam needs samtools)')
+  rb = read.bam(bam, all = TRUE, pairs.grl = FALSE)
+  rb = as.data.frame(rb)
+  expect_equal(rb$start[match('r1', rb$qname)], 1001)
+  expect_equal(rb$end[match('r1', rb$qname)], 1100)
+  expect_equal(rb$end[match('r1', rb$qname)] - rb$start[match('r1', rb$qname)],
+               rb$end[match('r2', rb$qname)] - rb$start[match('r2', rb$qname)])
 })
 
 
